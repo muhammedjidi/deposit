@@ -1,0 +1,1107 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Program Deposit & Kasir</title>
+    
+    <!-- 1. Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. Library untuk Excel (SheetJS) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <!-- 3. Ikon (Heroicons via Phosphor) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- 4. HTML2Canvas (Untuk Simpan Struk jadi Gambar) -->
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    
+    <!-- 5. PWA Manifest -->
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#4f46e5">
+
+    <style>
+        /* Sembunyikan scrollbar */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Style untuk print */
+        @media print {
+            body * { visibility: hidden; }
+            #print-area, #print-area * { visibility: visible; }
+            #print-area {
+                position: absolute; left: 0; top: 0; width: 100%;
+                font-family: 'Courier New', Courier, monospace;
+                color: black;
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans antialiased">
+
+    <!-- Kontainer Utama -->
+    <div class="flex flex-col h-screen max-w-4xl mx-auto bg-white shadow-lg">
+
+        <!-- Header -->
+        <header class="bg-indigo-600 text-white p-4 shadow-md w-full z-10 flex justify-between items-center">
+            <h1 class="text-xl md:text-2xl font-bold">Program Deposit</h1>
+            <div class="text-xs text-indigo-200">v2.1</div>
+        </header>
+
+        <!-- Konten Utama (Scrollable) -->
+        <main class="flex-1 overflow-y-auto p-4 md:p-6 bg-gray-50">
+
+            <!-- Halaman 1: Daftar Member -->
+            <div id="page-members" class="page-content">
+                
+                <!-- Tombol Aksi Atas -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                    <button id="btn-show-add-member" class_normal="bg-indigo-500 hover:bg-indigo-600" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg shadow flex items-center justify-center">
+                        <i class="ph-fill ph-user-plus text-lg mr-2"></i>
+                        <span>Tambah Member</span>
+                    </button>
+                    
+                    <button id="btn-show-import-member" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg shadow flex items-center justify-center">
+                        <i class="ph-fill ph-file-xls text-lg mr-2"></i>
+                        Impor Excel
+                    </button>
+
+                    <button id="btn-download-template" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg shadow flex items-center justify-center">
+                        <i class="ph-fill ph-download-simple text-lg mr-2"></i>
+                        Template
+                    </button>
+                </div>
+
+                <!-- Form Tambah Member -->
+                <div id="form-add-member" class="hidden bg-white p-4 rounded-lg shadow-md mb-4 border-t-4 border-indigo-500">
+                    <h3 class="text-lg font-bold mb-3 text-gray-800">Tambah Member Baru</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <input type="text" id="new-member-code" placeholder="Kode Pelanggan (Opsional)" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500">
+                        <input type="text" id="new-member-name" placeholder="Nama Member (Wajib)" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500">
+                        <input type="text" id="new-member-phone" placeholder="No. HP (Opsional)" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500">
+                        <input type="number" id="new-member-balance" placeholder="Saldo Awal (Rp)" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div class="mt-3 text-right">
+                        <button id="btn-save-member" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-6 rounded-lg shadow">Simpan</button>
+                    </div>
+                </div>
+                
+                <!-- Form Impor Excel -->
+                <div id="form-import-member" class="hidden bg-white p-4 rounded-lg shadow-md mb-4 border-t-4 border-green-500">
+                    <h3 class="text-lg font-bold mb-2">Impor dari Excel</h3>
+                    <p class="text-sm text-gray-600 mb-2">Pastikan header kolom: <b>KODE, NAMA, HP, SALDO</b>.</p>
+                    <input type="file" id="import-excel-file" accept=".xlsx, .xls" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                    <div class="mt-3 text-right">
+                        <button id="btn-start-import" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-6 rounded-lg shadow">Mulai Impor</button>
+                    </div>
+                </div>
+
+                <!-- Pencarian -->
+                <div class="mb-4 relative">
+                    <input type="text" id="search-member" placeholder="Cari nama atau kode member..." class="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 pl-10 shadow-sm">
+                    <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xl"></i>
+                </div>
+
+                <!-- Daftar Member -->
+                <div id="member-list" class="space-y-3 pb-20">
+                    <!-- Card Member (di-generate JS) -->
+                </div>
+                <p id="member-list-empty" class="text-center text-gray-500 py-10 hidden">Belum ada data member.</p>
+            </div>
+
+            <!-- Halaman 2: Laporan Transaksi -->
+            <div id="page-report" class="page-content hidden">
+                <div class="bg-white p-4 rounded-lg shadow-md mb-6">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Laporan Transaksi</h2>
+                    <div class="flex flex-col sm:flex-row gap-3 mb-4">
+                        <div class="flex-1">
+                            <label class="text-xs font-bold text-gray-500 uppercase">Dari</label>
+                            <input type="date" id="report-start-date" class="w-full px-3 py-2 border rounded-lg">
+                        </div>
+                        <div class="flex-1">
+                            <label class="text-xs font-bold text-gray-500 uppercase">Sampai</label>
+                            <input type="date" id="report-end-date" class="w-full px-3 py-2 border rounded-lg">
+                        </div>
+                    </div>
+                    <button id="btn-generate-report" class="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg shadow">
+                        Tampilkan Laporan
+                    </button>
+                </div>
+
+                <!-- Hasil Laporan -->
+                <div id="report-results" class="hidden space-y-4 pb-20">
+                    <!-- Ringkasan -->
+                    <div class="grid grid-cols-3 gap-2 text-center bg-white p-4 rounded-lg shadow-sm">
+                        <div class="border-r border-gray-100">
+                            <p class="text-xs text-gray-500">Total Deposit</p>
+                            <p id="report-total-deposit" class="text-sm md:text-lg font-bold text-green-600">Rp 0</p>
+                        </div>
+                        <div class="border-r border-gray-100">
+                            <p class="text-xs text-gray-500">Total Pemakaian</p>
+                            <p id="report-total-usage" class="text-sm md:text-lg font-bold text-red-600">Rp 0</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-500">Selisih (Sisa)</p>
+                            <p id="report-total-diff" class="text-sm md:text-lg font-bold text-blue-600">Rp 0</p>
+                        </div>
+                    </div>
+                    
+                    <!-- List Transaksi -->
+                    <div id="report-list" class="space-y-2"></div>
+                    <p id="report-list-empty" class="text-center text-gray-500 py-8 hidden">Tidak ada transaksi.</p>
+                </div>
+            </div>
+
+            <!-- Halaman 3: Laporan Global -->
+            <div id="page-global" class="page-content hidden">
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h2 class="text-2xl font-bold text-gray-800 mb-6 text-center">Ringkasan Global</h2>
+                    
+                    <div class="space-y-4">
+                        <!-- Box 1: Total Deposit Masuk -->
+                        <div class="bg-green-50 border-l-4 border-green-500 p-4 rounded-r-lg flex justify-between items-center">
+                            <div>
+                                <p class="text-sm font-medium text-green-800">Total Deposit Masuk</p>
+                                <p class="text-xs text-green-600">Akumulasi semua deposit</p>
+                            </div>
+                            <p id="global-total-deposit" class="text-2xl font-bold text-green-900">Rp 0</p>
+                        </div>
+
+                        <!-- Box 2: Total Pemakaian -->
+                        <div class="bg-red-50 border-l-4 border-red-500 p-4 rounded-r-lg flex justify-between items-center">
+                            <div>
+                                <p class="text-sm font-medium text-red-800">Total Pemakaian</p>
+                                <p class="text-xs text-red-600">Akumulasi semua transaksi keluar</p>
+                            </div>
+                            <p id="global-total-spent" class="text-2xl font-bold text-red-900">Rp 0</p>
+                        </div>
+
+                        <hr class="border-gray-200 my-2">
+
+                        <!-- Box 3: Selisih (Sisa Saldo Member) -->
+                        <div class="bg-blue-50 border-l-4 border-blue-500 p-6 rounded-r-lg text-center">
+                            <p class="text-sm font-medium text-blue-800 uppercase tracking-wider">Selisih (Total Saldo Member)</p>
+                            <p id="global-total-balance" class="text-4xl font-bold text-blue-900 my-2">Rp 0</p>
+                            <p class="text-xs text-blue-600">Total uang member yang masih mengendap di sistem</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Halaman 4: Pengaturan -->
+            <div id="page-settings" class="page-content hidden pb-20">
+                <!-- Nama Toko -->
+                <div class="bg-white p-5 rounded-lg shadow-md mb-4">
+                    <h2 class="font-bold text-gray-800 mb-3">Pengaturan Struk</h2>
+                    <label class="block text-sm text-gray-600 mb-1">Nama Konter / Kasir</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="setting-store-name" placeholder="Contoh: ABADI CELL" class="flex-1 px-3 py-2 border rounded-lg">
+                        <button id="btn-save-store-name" class="bg-indigo-500 text-white px-4 py-2 rounded-lg font-bold">Simpan</button>
+                    </div>
+                </div>
+                
+                <!-- Backup & Restore -->
+                <div class="bg-white p-5 rounded-lg shadow-md">
+                    <h2 class="font-bold text-gray-800 mb-3">Data Management</h2>
+                    
+                    <button id="btn-backup-data" class="w-full bg-blue-100 text-blue-700 font-bold py-3 px-4 rounded-lg mb-4 flex items-center justify-center hover:bg-blue-200 transition">
+                        <i class="ph-fill ph-database-export text-xl mr-2"></i>
+                        Backup Data (Download JSON)
+                    </button>
+                    
+                    <div class="border-t pt-4">
+                        <p class="text-sm text-gray-600 mb-2">Restore Data (Hati-hati: Data lama akan ditimpa)</p>
+                        <input type="file" id="restore-file-input" accept=".json" class="w-full text-xs mb-2">
+                        <button id="btn-restore-data" class="w-full bg-red-100 text-red-700 font-bold py-3 px-4 rounded-lg flex items-center justify-center hover:bg-red-200 transition disabled:opacity-50" disabled>
+                            <i class="ph-fill ph-database-import text-xl mr-2"></i>
+                            Restore Data
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- Navigasi Bawah -->
+        <nav class="bg-white shadow-[0_-2px_10px_rgba(0,0,0,0.05)] border-t w-full grid grid-cols-4 gap-1 p-2 z-20">
+            <button data-page="members" class="nav-btn flex flex-col items-center p-2 rounded-lg text-indigo-600 bg-indigo-50">
+                <i class="ph-fill ph-users text-2xl"></i>
+                <span class="text-[10px] font-bold mt-1">Member</span>
+            </button>
+            <button data-page="report" class="nav-btn flex flex-col items-center p-2 rounded-lg text-gray-400 hover:bg-gray-50">
+                <i class="ph-fill ph-chart-bar text-2xl"></i>
+                <span class="text-[10px] font-bold mt-1">Laporan</span>
+            </button>
+            <button data-page="global" class="nav-btn flex flex-col items-center p-2 rounded-lg text-gray-400 hover:bg-gray-50">
+                <i class="ph-fill ph-globe text-2xl"></i>
+                <span class="text-[10px] font-bold mt-1">Global</span>
+            </button>
+            <button data-page="settings" class="nav-btn flex flex-col items-center p-2 rounded-lg text-gray-400 hover:bg-gray-50">
+                <i class="ph-fill ph-gear text-2xl"></i>
+                <span class="text-[10px] font-bold mt-1">Setelan</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- === MODALS === -->
+
+    <!-- Modal Edit Member -->
+    <div id="modal-edit-member" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden p-4">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-md transform transition-all">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+                <i class="ph-fill ph-pencil-simple text-indigo-600"></i> Edit Member
+            </h2>
+            <input type="hidden" id="edit-member-id">
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Kode Pelanggan</label>
+                    <input type="text" id="edit-member-code" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Nama Member</label>
+                    <input type="text" id="edit-member-name" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">No. HP</label>
+                    <input type="text" id="edit-member-phone" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+            </div>
+            <div class="flex justify-end space-x-3 mt-6">
+                <button id="btn-cancel-edit" class="px-4 py-2 text-gray-600 font-bold hover:bg-gray-100 rounded-lg">Batal</button>
+                <button id="btn-save-edit" class="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 shadow">Simpan Perubahan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Transaksi (Shared Layout for Deposit & Usage) -->
+    <div id="modal-transaction" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden p-4">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-md">
+            <h2 id="modal-tx-title" class="text-2xl font-bold mb-4">Transaksi</h2>
+            
+            <div class="bg-gray-50 p-3 rounded mb-4 border">
+                <p class="text-xs text-gray-500">Member</p>
+                <p id="modal-tx-name" class="font-bold text-lg text-gray-800 truncate"></p>
+                <p class="text-xs text-gray-500 mt-1">Sisa Saldo</p>
+                <p id="modal-tx-balance" class="font-mono font-bold text-indigo-600"></p>
+            </div>
+
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700">Nominal (Rp)</label>
+                <input type="number" id="modal-tx-amount" class="mt-1 w-full px-3 py-3 border border-gray-300 rounded-lg text-xl font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="0">
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700">Catatan</label>
+                <input type="text" id="modal-tx-notes" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="Keterangan transaksi...">
+            </div>
+            
+            <div class="flex justify-end space-x-3">
+                <button id="btn-cancel-tx" class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-lg">Batal</button>
+                <button id="btn-confirm-tx" class="text-white font-bold py-2 px-6 rounded-lg shadow transition-all">Simpan</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal Riwayat -->
+    <div id="modal-history" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden p-4">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-lg h-[85vh] flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">Riwayat Transaksi</h2>
+                <button id="btn-close-history" class="text-gray-500 hover:text-gray-800"><i class="ph-bold ph-x text-xl"></i></button>
+            </div>
+            <p class="text-sm text-gray-600 mb-2">Member: <strong id="history-member-name" class="text-indigo-600"></strong></p>
+            <div id="history-list" class="flex-1 overflow-y-auto space-y-3 bg-gray-50 p-3 rounded-lg border">
+                <!-- List -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Struk -->
+    <div id="modal-print" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] hidden p-4">
+        <div class="bg-white p-5 rounded-lg shadow-xl w-full max-w-sm">
+            <div class="text-center mb-4">
+                <div class="w-12 h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-2">
+                    <i class="ph-fill ph-check text-2xl"></i>
+                </div>
+                <h2 class="text-xl font-bold text-gray-800">Berhasil!</h2>
+            </div>
+            
+            <!-- Preview Struk -->
+            <div id="print-area" class="bg-white p-4 border border-dashed border-gray-400 rounded mb-4 text-sm"></div>
+            
+            <div class="flex flex-col space-y-2 no-print">
+                 <button id="btn-print-receipt" class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 px-4 rounded-lg flex items-center justify-center">
+                    <i class="ph-fill ph-printer text-lg mr-2"></i> Cetak Struk
+                </button>
+                <button id="btn-whatsapp-receipt" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-lg flex items-center justify-center">
+                    <i class="ph-fill ph-whatsapp-logo text-lg mr-2"></i> Kirim WA
+                </button>
+                <button id="btn-save-image" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg flex items-center justify-center">
+                    <i class="ph-fill ph-image text-lg mr-2"></i> Simpan Gambar
+                </button>
+                <button id="btn-close-print-modal" class="mt-2 text-gray-500 hover:text-gray-800 font-medium py-2">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal Konfirmasi Umum -->
+    <div id="modal-confirm" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[70] hidden p-4">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-sm">
+            <h2 class="text-lg font-bold mb-2" id="confirm-title">Konfirmasi</h2>
+            <p id="confirm-message" class="text-gray-600 mb-6">Yakin ingin melanjutkan?</p>
+            <div class="flex justify-end space-x-3">
+                <button id="btn-confirm-cancel" class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-lg">Batal</button>
+                <button id="btn-confirm-ok" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg">Ya</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast-container" class="fixed bottom-20 left-1/2 transform -translate-x-1/2 w-full max-w-xs z-[100] pointer-events-none"></div>
+
+<script>
+    // --- DATABASE CONFIG ---
+    const DB_NAME = 'ProgramDepositDB';
+    const DB_VERSION = 2; // Naik versi karena ada index baru
+    const STORE_MEMBERS = 'members';
+    const STORE_TRANSACTIONS = 'transactions';
+
+    let db;
+    let currentTxType = ''; // 'deposit' atau 'usage'
+    let currentMemberId = null;
+    let confirmCallback = null;
+
+    // --- 1. DATABASE INIT ---
+    function initDB() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, DB_VERSION);
+            
+            request.onerror = (e) => reject(e.target.error);
+            
+            request.onupgradeneeded = (e) => {
+                db = e.target.result;
+                // Store Members
+                if (!db.objectStoreNames.contains(STORE_MEMBERS)) {
+                    const store = db.createObjectStore(STORE_MEMBERS, { keyPath: 'id' });
+                    store.createIndex('name', 'name', { unique: false });
+                } else {
+                    // Upgrade Logic jika store sudah ada tapi perlu index baru
+                    const store = e.target.transaction.objectStore(STORE_MEMBERS);
+                    if (!store.indexNames.contains('customerCode')) {
+                        store.createIndex('customerCode', 'customerCode', { unique: false });
+                    }
+                }
+
+                // Store Transactions
+                if (!db.objectStoreNames.contains(STORE_TRANSACTIONS)) {
+                    const store = db.createObjectStore(STORE_TRANSACTIONS, { keyPath: 'id', autoIncrement: true });
+                    store.createIndex('memberId', 'memberId', { unique: false });
+                    store.createIndex('timestamp', 'timestamp', { unique: false });
+                }
+            };
+
+            request.onsuccess = (e) => {
+                db = e.target.result;
+                resolve(db);
+            };
+        });
+    }
+
+    // --- 2. HELPER FUNCTIONS ---
+    const formatCurrency = (num) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num || 0);
+    const formatTime = (ts) => new Date(ts).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const generateUUID = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2);
+
+    function showToast(msg, isError = false) {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        el.className = `mb-2 p-3 rounded shadow-lg text-white text-center text-sm font-bold transform transition-all duration-300 translate-y-10 opacity-0 ${isError ? 'bg-red-600' : 'bg-gray-800'}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        
+        requestAnimationFrame(() => {
+            el.classList.remove('translate-y-10', 'opacity-0');
+        });
+
+        setTimeout(() => {
+            el.classList.add('opacity-0', 'translate-y-10');
+            setTimeout(() => el.remove(), 300);
+        }, 3000);
+    }
+
+    // --- 3. UI NAVIGATION ---
+    function showPage(pageId) {
+        document.querySelectorAll('.page-content').forEach(el => el.classList.add('hidden'));
+        document.getElementById(`page-${pageId}`).classList.remove('hidden');
+        
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            const active = btn.dataset.page === pageId;
+            btn.className = active 
+                ? 'nav-btn flex flex-col items-center p-2 rounded-lg text-indigo-600 bg-indigo-50' 
+                : 'nav-btn flex flex-col items-center p-2 rounded-lg text-gray-400 hover:bg-gray-50';
+        });
+
+        if (pageId === 'members') loadMembers();
+        if (pageId === 'global') updateGlobalReport();
+    }
+
+    function toggleForm(formId) {
+        const form = document.getElementById(formId);
+        const isHidden = form.classList.contains('hidden');
+        
+        // Tutup semua form dulu
+        document.getElementById('form-add-member').classList.add('hidden');
+        document.getElementById('form-import-member').classList.add('hidden');
+
+        if (isHidden) form.classList.remove('hidden');
+    }
+
+    // --- 4. MEMBER LOGIC ---
+    function loadMembers(searchTerm = "") {
+        if (!db) return;
+        const tx = db.transaction(STORE_MEMBERS, 'readonly');
+        const store = tx.objectStore(STORE_MEMBERS);
+        
+        store.getAll().onsuccess = (e) => {
+            let members = e.target.result;
+            const listEl = document.getElementById('member-list');
+            const emptyEl = document.getElementById('member-list-empty');
+            
+            listEl.innerHTML = '';
+            
+            if (searchTerm) {
+                const term = searchTerm.toLowerCase();
+                members = members.filter(m => 
+                    m.name.toLowerCase().includes(term) || 
+                    (m.customerCode && m.customerCode.toLowerCase().includes(term))
+                );
+            }
+
+            // Sort by name
+            members.sort((a, b) => a.name.localeCompare(b.name));
+
+            if (members.length === 0) {
+                emptyEl.classList.remove('hidden');
+            } else {
+                emptyEl.classList.add('hidden');
+                members.forEach(m => {
+                    const codeBadge = m.customerCode 
+                        ? `<span class="bg-gray-200 text-gray-700 text-xs px-2 py-0.5 rounded mr-2 font-mono">${m.customerCode}</span>` 
+                        : '';
+
+                    const card = document.createElement('div');
+                    card.className = "bg-white p-4 rounded-lg shadow-sm border border-gray-100 flex flex-col sm:flex-row gap-4";
+                    card.innerHTML = `
+                        <div class="flex-1">
+                            <div class="flex items-center mb-1">
+                                ${codeBadge}
+                                <h3 class="text-lg font-bold text-gray-800 truncate">${m.name}</h3>
+                                <button onclick="openEditMemberModal('${m.id}')" class="ml-2 text-gray-400 hover:text-indigo-500">
+                                    <i class="ph-fill ph-pencil-simple"></i>
+                                </button>
+                            </div>
+                            <p class="text-sm text-gray-500 mb-1"><i class="ph ph-phone mr-1"></i>${m.phone || '-'}</p>
+                            <p class="text-indigo-600 font-bold text-xl">${formatCurrency(m.balance)}</p>
+                        </div>
+                        <div class="flex gap-2 self-end sm:self-center w-full sm:w-auto">
+                            <button onclick="openHistory('${m.id}')" class="flex-1 sm:flex-none bg-blue-50 text-blue-600 hover:bg-blue-100 py-2 px-3 rounded-lg text-sm font-bold shadow-sm">
+                                <i class="ph-bold ph-clock-counter-clockwise"></i> Riwayat
+                            </button>
+                            <button onclick="openTxModal('${m.id}', 'deposit')" class="flex-1 sm:flex-none bg-green-500 hover:bg-green-600 text-white py-2 px-3 rounded-lg text-sm font-bold shadow-sm flex items-center justify-center">
+                                <i class="ph-bold ph-plus mr-1"></i> Deposit
+                            </button>
+                            <button onclick="openTxModal('${m.id}', 'usage')" class="flex-1 sm:flex-none bg-red-500 hover:bg-red-600 text-white py-2 px-3 rounded-lg text-sm font-bold shadow-sm flex items-center justify-center">
+                                <i class="ph-bold ph-minus mr-1"></i> Pakai
+                            </button>
+                        </div>
+                    `;
+                    listEl.appendChild(card);
+                });
+            }
+        };
+    }
+
+    function handleAddMember() {
+        const name = document.getElementById('new-member-name').value.trim();
+        const phone = document.getElementById('new-member-phone').value.trim();
+        const code = document.getElementById('new-member-code').value.trim();
+        const balance = parseFloat(document.getElementById('new-member-balance').value) || 0;
+        const btn = document.getElementById('btn-save-member');
+
+        if (!name) return showToast("Nama wajib diisi", true);
+
+        // Prevent Double Submit
+        btn.disabled = true;
+        btn.textContent = 'Menyimpan...';
+
+        const newMember = {
+            id: generateUUID(),
+            name, phone, customerCode: code, balance,
+            createdAt: Date.now()
+        };
+
+        const tx = db.transaction(STORE_MEMBERS, 'readwrite');
+        tx.objectStore(STORE_MEMBERS).add(newMember);
+
+        tx.oncomplete = () => {
+            showToast("Member berhasil ditambahkan");
+            document.getElementById('new-member-name').value = '';
+            document.getElementById('new-member-phone').value = '';
+            document.getElementById('new-member-code').value = '';
+            document.getElementById('new-member-balance').value = '';
+            toggleForm('form-add-member');
+            loadMembers();
+            btn.disabled = false;
+            btn.textContent = 'Simpan';
+        };
+
+        tx.onerror = () => {
+            showToast("Gagal menambah member", true);
+            btn.disabled = false;
+            btn.textContent = 'Simpan';
+        };
+    }
+
+    function handleImportMember() {
+        const fileInput = document.getElementById('import-excel-file');
+        const btn = document.getElementById('btn-start-import');
+        
+        if (!fileInput.files.length) return showToast("Pilih file Excel dulu", true);
+
+        btn.disabled = true;
+        btn.textContent = 'Memproses...';
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const workbook = XLSX.read(e.target.result, {type: 'array'});
+                const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                const json = XLSX.utils.sheet_to_json(sheet, {header: 1});
+
+                if (json.length < 2) throw new Error("Data kosong");
+
+                const headers = json[0].map(h => String(h).toUpperCase().trim());
+                const idx = {
+                    name: headers.indexOf("NAMA"),
+                    phone: headers.indexOf("HP"),
+                    balance: headers.indexOf("SALDO"),
+                    code: headers.indexOf("KODE")
+                };
+
+                if (idx.name === -1) throw new Error("Kolom NAMA tidak ditemukan");
+
+                const tx = db.transaction(STORE_MEMBERS, 'readwrite');
+                const store = tx.objectStore(STORE_MEMBERS);
+                let count = 0;
+
+                for (let i = 1; i < json.length; i++) {
+                    const row = json[i];
+                    const name = row[idx.name];
+                    if (name) {
+                        store.add({
+                            id: generateUUID(),
+                            name: String(name).trim(),
+                            phone: idx.phone > -1 ? String(row[idx.phone] || '') : '',
+                            customerCode: idx.code > -1 ? String(row[idx.code] || '') : '',
+                            balance: idx.balance > -1 ? (parseFloat(row[idx.balance]) || 0) : 0,
+                            createdAt: Date.now()
+                        });
+                        count++;
+                    }
+                }
+
+                tx.oncomplete = () => {
+                    showToast(`Berhasil impor ${count} member`);
+                    fileInput.value = '';
+                    toggleForm('form-import-member');
+                    loadMembers();
+                    btn.disabled = false;
+                    btn.textContent = 'Mulai Impor';
+                };
+            } catch (err) {
+                showToast(err.message, true);
+                btn.disabled = false;
+                btn.textContent = 'Mulai Impor';
+            }
+        };
+        reader.readAsArrayBuffer(fileInput.files[0]);
+    }
+
+    // --- 5. EDIT MEMBER ---
+    window.openEditMemberModal = function(id) {
+        db.transaction(STORE_MEMBERS).objectStore(STORE_MEMBERS).get(id).onsuccess = (e) => {
+            const m = e.target.result;
+            if (m) {
+                document.getElementById('edit-member-id').value = m.id;
+                document.getElementById('edit-member-name').value = m.name;
+                document.getElementById('edit-member-phone').value = m.phone || '';
+                document.getElementById('edit-member-code').value = m.customerCode || '';
+                document.getElementById('modal-edit-member').classList.remove('hidden');
+            }
+        };
+    };
+
+    function saveEditMember() {
+        const id = document.getElementById('edit-member-id').value;
+        const name = document.getElementById('edit-member-name').value.trim();
+        const phone = document.getElementById('edit-member-phone').value.trim();
+        const code = document.getElementById('edit-member-code').value.trim();
+
+        if (!name) return showToast("Nama tidak boleh kosong", true);
+
+        const tx = db.transaction(STORE_MEMBERS, 'readwrite');
+        const store = tx.objectStore(STORE_MEMBERS);
+        
+        store.get(id).onsuccess = (e) => {
+            const data = e.target.result;
+            data.name = name;
+            data.phone = phone;
+            data.customerCode = code;
+            store.put(data);
+        };
+
+        tx.oncomplete = () => {
+            showToast("Data member diperbarui");
+            document.getElementById('modal-edit-member').classList.add('hidden');
+            loadMembers();
+        };
+    }
+
+    // --- 6. TRANSACTION LOGIC ---
+    window.openTxModal = function(memberId, type) {
+        currentMemberId = memberId;
+        currentTxType = type; // 'deposit' or 'usage'
+        
+        const color = type === 'deposit' ? 'green' : 'red';
+        const btnColor = type === 'deposit' ? 'bg-green-500 hover:bg-green-600' : 'bg-red-500 hover:bg-red-600';
+        const title = type === 'deposit' ? 'Tambah Deposit' : 'Catat Pemakaian';
+
+        db.transaction(STORE_MEMBERS).objectStore(STORE_MEMBERS).get(memberId).onsuccess = (e) => {
+            const m = e.target.result;
+            document.getElementById('modal-tx-title').innerText = title;
+            document.getElementById('modal-tx-name').innerText = m.name;
+            document.getElementById('modal-tx-balance').innerText = formatCurrency(m.balance);
+            
+            const btn = document.getElementById('btn-confirm-tx');
+            btn.className = `text-white font-bold py-2 px-6 rounded-lg shadow transition-all w-full ${btnColor}`;
+            btn.textContent = 'Simpan';
+            btn.disabled = false;
+
+            document.getElementById('modal-tx-amount').value = '';
+            document.getElementById('modal-tx-notes').value = '';
+            document.getElementById('modal-transaction').classList.remove('hidden');
+            
+            // Auto focus
+            setTimeout(() => document.getElementById('modal-tx-amount').focus(), 100);
+        };
+    };
+
+    function processTransaction() {
+        const amount = parseFloat(document.getElementById('modal-tx-amount').value);
+        const notes = document.getElementById('modal-tx-notes').value.trim();
+        const btn = document.getElementById('btn-confirm-tx');
+
+        if (!amount || amount <= 0) return showToast("Nominal tidak valid", true);
+
+        // DISABLE BUTTON TO PREVENT DOUBLE SUBMIT
+        btn.disabled = true;
+        btn.textContent = 'Memproses...';
+
+        const tx = db.transaction([STORE_MEMBERS, STORE_TRANSACTIONS], 'readwrite');
+        const memStore = tx.objectStore(STORE_MEMBERS);
+        const txStore = tx.objectStore(STORE_TRANSACTIONS);
+        
+        let txDataForReceipt = null;
+
+        memStore.get(currentMemberId).onsuccess = (e) => {
+            const member = e.target.result;
+            let newBalance = member.balance;
+
+            if (currentTxType === 'deposit') {
+                newBalance += amount;
+            } else {
+                if (member.balance < amount) {
+                    showToast("Saldo tidak cukup", true);
+                    btn.disabled = false;
+                    btn.textContent = 'Simpan';
+                    tx.abort();
+                    return;
+                }
+                newBalance -= amount;
+            }
+
+            member.balance = newBalance;
+            memStore.put(member);
+
+            const newTx = {
+                memberId: member.id,
+                type: currentTxType,
+                amount: amount,
+                notes: notes,
+                balanceBefore: currentTxType === 'deposit' ? newBalance - amount : newBalance + amount,
+                balanceAfter: newBalance,
+                timestamp: Date.now()
+            };
+            
+            txStore.add(newTx);
+            txDataForReceipt = { ...newTx, memberName: member.name, memberPhone: member.phone };
+        };
+
+        tx.oncomplete = () => {
+            showToast("Transaksi Berhasil");
+            document.getElementById('modal-transaction').classList.add('hidden');
+            loadMembers();
+            showReceiptModal(txDataForReceipt);
+        };
+
+        tx.onerror = () => {
+            // Hanya jika error sistem, error saldo ditangani di dalam
+            if (btn.disabled) { // Jika belum di-enable oleh abort manual
+               showToast("Gagal menyimpan transaksi", true);
+               btn.disabled = false;
+               btn.textContent = 'Simpan';
+            }
+        };
+    }
+
+    // --- 7. RECEIPT & WHATSAPP ---
+    function showReceiptModal(data) {
+        const storeName = localStorage.getItem('storeName') || 'KONTER ANDA';
+        const title = data.type === 'deposit' ? 'BUKTI DEPOSIT' : 'STRUK PEMAKAIAN';
+        const isDepo = data.type === 'deposit';
+        
+        const html = `
+            <div style="text-align: center; font-family: monospace; background: white; padding: 5px;">
+                <div style="font-weight: bold; font-size: 1.1em;">${storeName}</div>
+                <div style="border-bottom: 1px dashed #000; margin: 5px 0;"></div>
+                <div>${title}</div>
+                <div style="font-size: 0.9em; color: #555;">${formatTime(data.timestamp)}</div>
+                <div style="text-align: left; margin-top: 10px;">
+                    Member: ${data.memberName}<br>
+                    Note  : ${data.notes || '-'}
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-top: 5px; font-weight: bold;">
+                    <span>${isDepo ? 'DEPOSIT' : 'BAYAR'}</span>
+                    <span>${formatCurrency(data.amount)}</span>
+                </div>
+                <div style="border-top: 1px dashed #000; margin: 5px 0;"></div>
+                <div style="display: flex; justify-content: space-between; font-weight: bold;">
+                    <span>SISA SALDO</span>
+                    <span>${formatCurrency(data.balanceAfter)}</span>
+                </div>
+                <div style="margin-top: 15px; font-style: italic; font-size: 0.8em;">
+                    Terima kasih
+                </div>
+                <div style="margin-top: 5px; font-size: 0.7em; font-style: italic; color: #444;">
+                    * Deposit ini hanya berlaku untuk<br>transaksi di konter ini.
+                </div>
+            </div>
+        `;
+        document.getElementById('print-area').innerHTML = html;
+
+        // Setup WhatsApp Button - DIRECT OPEN
+        const waBtn = document.getElementById('btn-whatsapp-receipt');
+        waBtn.onclick = () => {
+            let phone = data.memberPhone || '';
+            phone = phone.replace(/[^0-9]/g, '');
+            if (phone.startsWith('0')) phone = '62' + phone.slice(1);
+            
+            const text = `*${storeName}*\n--------------------------------\n*${title}*\nTanggal: ${formatTime(data.timestamp)}\nMember: ${data.memberName}\n\nNominal: *${formatCurrency(data.amount)}*\nSisa Saldo: *${formatCurrency(data.balanceAfter)}*\nCatatan: ${data.notes || '-'}\n\n_Deposit ini hanya berlaku untuk transaksi di konter ini._\n--------------------------------\nTerima kasih.`;
+            
+            const url = `https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(text)}`;
+            window.open(url, '_blank');
+        };
+
+        // Setup Save Image Button
+        const saveBtn = document.getElementById('btn-save-image');
+        saveBtn.onclick = () => {
+            const element = document.getElementById('print-area');
+            // Gunakan html2canvas
+            html2canvas(element, { scale: 2, backgroundColor: '#ffffff' }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `Struk_${data.memberName}_${Date.now()}.jpg`;
+                link.href = canvas.toDataURL("image/jpeg");
+                link.click();
+            }).catch(err => {
+                console.error("Gagal simpan gambar", err);
+                showToast("Gagal menyimpan gambar", true);
+            });
+        };
+
+        document.getElementById('modal-print').classList.remove('hidden');
+    }
+
+    // --- 8. REPORTS ---
+    function loadTransactionReport() {
+        const startVal = document.getElementById('report-start-date').value;
+        const endVal = document.getElementById('report-end-date').value;
+        
+        if (!startVal || !endVal) return showToast("Pilih tanggal dulu", true);
+
+        const startTs = new Date(startVal).setHours(0,0,0,0);
+        const endTs = new Date(endVal).setHours(23,59,59,999);
+
+        const tx = db.transaction([STORE_TRANSACTIONS, STORE_MEMBERS], 'readonly');
+        const index = tx.objectStore(STORE_TRANSACTIONS).index('timestamp');
+        const range = IDBKeyRange.bound(startTs, endTs);
+        
+        let totalDepo = 0;
+        let totalUsage = 0;
+        const listEl = document.getElementById('report-list');
+        listEl.innerHTML = '<p class="text-center text-gray-400">Memuat...</p>';
+        
+        const results = [];
+
+        index.openCursor(range).onsuccess = (e) => {
+            const cursor = e.target.result;
+            if (cursor) {
+                results.push(cursor.value);
+                cursor.continue();
+            } else {
+                // Selesai ambil data, render
+                renderReport(results);
+            }
+        };
+
+        function renderReport(transactions) {
+            listEl.innerHTML = '';
+            if (transactions.length === 0) {
+                document.getElementById('report-list-empty').classList.remove('hidden');
+                document.getElementById('report-results').classList.add('hidden');
+                return;
+            }
+
+            // Sort desc time
+            transactions.sort((a,b) => b.timestamp - a.timestamp);
+
+            // Ambil nama member (async loop)
+            const promises = transactions.map(t => {
+                return new Promise(resolve => {
+                    tx.objectStore(STORE_MEMBERS).get(t.memberId).onsuccess = (ev) => {
+                        resolve({ ...t, memberName: ev.target.result ? ev.target.result.name : 'Unknown' });
+                    };
+                });
+            });
+
+            Promise.all(promises).then(finalData => {
+                finalData.forEach(t => {
+                    if (t.type === 'deposit') totalDepo += t.amount;
+                    else totalUsage += t.amount;
+
+                    const isDepo = t.type === 'deposit';
+                    const row = document.createElement('div');
+                    row.className = 'bg-white p-3 rounded border-l-4 shadow-sm ' + (isDepo ? 'border-green-500' : 'border-red-500');
+                    row.innerHTML = `
+                        <div class="flex justify-between">
+                            <span class="font-bold text-gray-700">${t.memberName}</span>
+                            <span class="text-xs text-gray-400">${formatTime(t.timestamp)}</span>
+                        </div>
+                        <div class="flex justify-between items-end mt-1">
+                            <span class="text-sm text-gray-500">${t.notes || '-'}</span>
+                            <span class="font-bold ${isDepo ? 'text-green-600' : 'text-red-600'}">
+                                ${isDepo ? '+' : '-'} ${formatCurrency(t.amount)}
+                            </span>
+                        </div>
+                    `;
+                    listEl.appendChild(row);
+                });
+
+                document.getElementById('report-total-deposit').innerText = formatCurrency(totalDepo);
+                document.getElementById('report-total-usage').innerText = formatCurrency(totalUsage);
+                
+                // Hitung Selisih (Deposit - Pemakaian) untuk periode ini
+                const diff = totalDepo - totalUsage;
+                const diffEl = document.getElementById('report-total-diff');
+                diffEl.innerText = formatCurrency(diff);
+                diffEl.className = `text-sm md:text-lg font-bold ${diff >= 0 ? 'text-blue-600' : 'text-red-600'}`;
+
+                document.getElementById('report-list-empty').classList.add('hidden');
+                document.getElementById('report-results').classList.remove('hidden');
+            });
+        }
+    }
+
+    function updateGlobalReport() {
+        // Hitung Total Deposit Masuk (Semua Waktu) dan Total Pemakaian
+        // Ini agak berat kalau data ribuan, tapi untuk client-side small business oke.
+        
+        const tx = db.transaction([STORE_MEMBERS, STORE_TRANSACTIONS], 'readonly');
+        
+        let grandTotalDepo = 0;
+        let grandTotalUsage = 0;
+        let currentMemberAssets = 0;
+
+        // 1. Hitung Assets (Sisa Saldo Member)
+        tx.objectStore(STORE_MEMBERS).openCursor().onsuccess = (e) => {
+            const cursor = e.target.result;
+            if (cursor) {
+                currentMemberAssets += cursor.value.balance;
+                cursor.continue();
+            }
+        };
+
+        // 2. Hitung History Flow
+        tx.objectStore(STORE_TRANSACTIONS).openCursor().onsuccess = (e) => {
+            const cursor = e.target.result;
+            if (cursor) {
+                if (cursor.value.type === 'deposit') grandTotalDepo += cursor.value.amount;
+                else grandTotalUsage += cursor.value.amount;
+                cursor.continue();
+            }
+        };
+
+        tx.oncomplete = () => {
+            document.getElementById('global-total-deposit').innerText = formatCurrency(grandTotalDepo);
+            document.getElementById('global-total-spent').innerText = formatCurrency(grandTotalUsage);
+            
+            // Selisih Deposit - Pemakaian = Sisa Uang di Sistem
+            // Secara logika accounting: Deposit (Kewajiban) - Pemakaian (Revenue) = Sisa Kewajiban (Saldo Member)
+            // Tampilkan Sisa Saldo Member sebagai "Selisih"
+            document.getElementById('global-total-balance').innerText = formatCurrency(currentMemberAssets);
+        };
+    }
+    
+    // --- 9. HISTORY PER MEMBER ---
+    window.openHistory = function(memberId) {
+        const tx = db.transaction([STORE_MEMBERS, STORE_TRANSACTIONS], 'readonly');
+        
+        tx.objectStore(STORE_MEMBERS).get(memberId).onsuccess = (e) => {
+            document.getElementById('history-member-name').innerText = e.target.result.name;
+        };
+
+        const index = tx.objectStore(STORE_TRANSACTIONS).index('memberId');
+        const listEl = document.getElementById('history-list');
+        listEl.innerHTML = '';
+
+        index.getAll(memberId).onsuccess = (e) => {
+            const data = e.target.result.sort((a,b) => b.timestamp - a.timestamp);
+            if(data.length === 0) {
+                listEl.innerHTML = '<p class="text-center text-gray-500 mt-4">Belum ada transaksi</p>';
+            } else {
+                data.forEach(t => {
+                    const isDepo = t.type === 'deposit';
+                    const div = document.createElement('div');
+                    div.className = 'border-b pb-2 last:border-0';
+                    div.innerHTML = `
+                        <div class="flex justify-between text-sm">
+                            <span class="${isDepo ? 'text-green-600 font-bold' : 'text-red-600 font-bold'}">
+                                ${isDepo ? 'Deposit' : 'Pemakaian'}
+                            </span>
+                            <span class="text-gray-500 text-xs">${formatTime(t.timestamp)}</span>
+                        </div>
+                        <div class="flex justify-between mt-1">
+                            <span class="text-gray-800 font-bold">${formatCurrency(t.amount)}</span>
+                            <span class="text-gray-500 text-xs bg-gray-100 px-1 rounded">Sisa: ${formatCurrency(t.balanceAfter)}</span>
+                        </div>
+                        <div class="text-xs text-gray-400 italic mt-1">${t.notes || ''}</div>
+                    `;
+                    listEl.appendChild(div);
+                });
+            }
+            document.getElementById('modal-history').classList.remove('hidden');
+        };
+    };
+
+    // --- 10. EVENT LISTENERS ---
+    document.addEventListener('DOMContentLoaded', async () => {
+        try {
+            await initDB();
+            
+            // Initial Load
+            showPage('members');
+            
+            // Nav Buttons
+            document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
+
+            // Modal Triggers
+            document.getElementById('btn-show-add-member').onclick = () => toggleForm('form-add-member');
+            document.getElementById('btn-show-import-member').onclick = () => toggleForm('form-import-member');
+            
+            // Actions
+            document.getElementById('btn-save-member').onclick = handleAddMember;
+            document.getElementById('btn-start-import').onclick = handleImportMember;
+            document.getElementById('search-member').onkeyup = (e) => loadMembers(e.target.value);
+            
+            // Edit Actions
+            document.getElementById('btn-cancel-edit').onclick = () => document.getElementById('modal-edit-member').classList.add('hidden');
+            document.getElementById('btn-save-edit').onclick = saveEditMember;
+
+            // Tx Modal Actions
+            document.getElementById('btn-cancel-tx').onclick = () => document.getElementById('modal-transaction').classList.add('hidden');
+            document.getElementById('btn-confirm-tx').onclick = processTransaction;
+
+            // Print Actions
+            document.getElementById('btn-close-print-modal').onclick = () => document.getElementById('modal-print').classList.add('hidden');
+            document.getElementById('btn-print-receipt').onclick = () => window.print();
+
+            // History Close
+            document.getElementById('btn-close-history').onclick = () => document.getElementById('modal-history').classList.add('hidden');
+
+            // Report Actions
+            document.getElementById('btn-generate-report').onclick = loadTransactionReport;
+            
+            // Set Date Defaults
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('report-start-date').value = today;
+            document.getElementById('report-end-date').value = today;
+
+            // Settings
+            const savedStoreName = localStorage.getItem('storeName');
+            if (savedStoreName) document.getElementById('setting-store-name').value = savedStoreName;
+            
+            document.getElementById('btn-save-store-name').onclick = () => {
+                const val = document.getElementById('setting-store-name').value;
+                localStorage.setItem('storeName', val);
+                showToast("Nama toko disimpan");
+            };
+
+            // Template Download
+            document.getElementById('btn-download-template').onclick = () => {
+                const ws = XLSX.utils.aoa_to_sheet([["KODE", "NAMA", "HP", "SALDO"], ["MB001", "Contoh Budi", "08123456", 50000]]);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Template");
+                XLSX.writeFile(wb, "Template_Member.xlsx");
+            };
+
+            // Backup Restore
+            document.getElementById('btn-backup-data').onclick = async () => {
+                const m = await new Promise(r => db.transaction(STORE_MEMBERS).objectStore(STORE_MEMBERS).getAll().onsuccess = e => r(e.target.result));
+                const t = await new Promise(r => db.transaction(STORE_TRANSACTIONS).objectStore(STORE_TRANSACTIONS).getAll().onsuccess = e => r(e.target.result));
+                const blob = new Blob([JSON.stringify({members: m, transactions: t})], {type: 'application/json'});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = url; a.download = `Backup_${today}.json`;
+                a.click();
+            };
+
+            document.getElementById('restore-file-input').onchange = (e) => {
+                document.getElementById('btn-restore-data').disabled = !e.target.files.length;
+            };
+
+            document.getElementById('btn-restore-data').onclick = () => {
+                if(confirm("Yakin restore? Data lama akan hilang!")) {
+                    const f = document.getElementById('restore-file-input').files[0];
+                    const r = new FileReader();
+                    r.onload = (ev) => {
+                        const d = JSON.parse(ev.target.result);
+                        const tx = db.transaction([STORE_MEMBERS, STORE_TRANSACTIONS], 'readwrite');
+                        tx.objectStore(STORE_MEMBERS).clear();
+                        tx.objectStore(STORE_TRANSACTIONS).clear();
+                        d.members.forEach(m => tx.objectStore(STORE_MEMBERS).put(m));
+                        d.transactions.forEach(t => tx.objectStore(STORE_TRANSACTIONS).put(t));
+                        tx.oncomplete = () => { showToast("Restore Berhasil"); location.reload(); };
+                    };
+                    r.readAsText(f);
+                }
+            };
+
+        } catch (err) {
+            console.error(err);
+            alert("Gagal init database");
+        }
+    });
+</script>
+</body>
+</html>
